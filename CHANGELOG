@@ -1555,6 +1555,9 @@ SpadsPluginApi.pm:
 0.48: use default item entries for methods so that deep anchor links are generated
       use links rather than inline code when referring to API functions/methods in order to ease navigation
       minor formatting fixes and rephrasing
+0.49: add missing documentation for some accessors: getSpadsConf, getSpadsConfFull, getSpringPid, getSpringServerType and getTimestamps
+      add missing documentation for shared data (constants and variables)
+      fix typos
 
 SpadsUpdater.pm:
 ===============

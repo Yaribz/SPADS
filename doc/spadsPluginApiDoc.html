@@ -520,7 +520,7 @@ def getParams(pluginName):
 
 <p>This callback must return:</p>
 
-<p><code>0</code> if an error occured while reloading the plugin configuration</p>
+<p><code>0</code> if an error occurred while reloading the plugin configuration</p>
 
 <p><code>1</code> if the plugin configuration has been reloaded correctly</p>
 
@@ -1222,9 +1222,291 @@ def getParams(pluginName):
 <dt id="getSpadsConf()"><a id="getSpadsConf"></a><code>getSpadsConf()</code></dt>
 <dd>
 
+<p>This accessor returns a reference to a hash containing current effective main SPADS configuration, which includes both the <a href="http://planetspads.free.fr/spads/doc/spadsDoc_GlobalSettings.html">global settings</a> and the <a href="http://planetspads.free.fr/spads/doc/spadsDoc_PresetSettings.html">preset settings</a>. The hash keys are the setting names, and the values are the corresponding current effective values.</p>
+
+<p>Usage example:</p>
+
+<pre><code>my $r_spadsConf = getSpadsConf();
+my $lobbyLogin = $r_spadsConf-&gt;{lobbyLogin};
+my $currentMap = $r_spadsConf-&gt;{map};
+slog(&quot;Autohost name is $lobbyLogin, current map is $currentMap&quot;,L_NOTICE);</code></pre>
+
+<pre><code class="language-python">spadsConf = spads.getSpadsConf()
+lobbyLogin = spadsConf[&#39;lobbyLogin&#39;]
+currentMap = spadsConf[&#39;map&#39;]
+spads.slog(f&#39;Autohost name is {lobbyLogin}, current map is {currentMap}&#39;,L_NOTICE)</code></pre>
+
+<p>Note 1: This accessor should only be used for reading the configuration, not for modifying it. Modifying the hash returned by this accessor will not work as expected. Refer to the <a href="#updateSetting">&quot;updateSetting&quot;</a> function if you want to update current SPADS configuration in memory.</p>
+
+<p>Note 2: This accessor returns only a small part of SPADS configuration. If access to data regarding hosting configuration, battle configuration, available presets, etc., is required, then the full SPADS configuration must be retrieved using the <a href="#getSpadsConfFull">&quot;getSpadsConfFull&quot;</a> function.</p>
+
 </dd>
 <dt id="getSpadsConfFull()"><a id="getSpadsConfFull"></a><code>getSpadsConfFull()</code></dt>
 <dd>
+
+<p>This accessor returns the instance of the <code>SpadsConf</code> module used by SPADS, containing the full configuration loaded from all SPADS configuration files. Following fields, in particular, are available from this object and can be useful to plugins:</p>
+
+<ul>
+
+<li><p><code>conf</code> : reference to a hash containing current effective main SPADS configuration (exact same data as returned by the <a href="#getSpadsConf">&quot;getSpadsConf&quot;</a> function).</p>
+
+</li>
+<li><p><code>values</code> : reference to a hash containing the allowed values for the <a href="http://planetspads.free.fr/spads/doc/spadsDoc_PresetSettings.html">preset settings</a>. The hash keys are the preset setting names, and the values are references to array containing the corresponding list of allowed values in current preset (the first value of the list is always the default value for the setting in current preset). Note: some settings allow specifying permitted values as number ranges or regular expressions, consequently it is recommended to use the <a href="#isSettingValueAllowed">&quot;isSettingValueAllowed&quot;</a> function if the goal is to check whether a value is permitted. Usage example:</p>
+
+<pre><code>my $spadsConfFull = getSpadsConfFull();
+my $allowedPresets = join(&#39;,&#39;, @{$spadsConfFull-&gt;{values}{preset}});
+slog(&quot;Following presets are currently allowed: $allowedPresets&quot;,L_NOTICE);</code></pre>
+
+<pre><code class="language-python">spadsConfFull = spads.getSpadsConfFull()
+allowedPresets = &#39;,&#39;.join(spadsConfFull.values[&#39;preset&#39;])
+spads.slog(f&#39;Following presets are currently allowed: {allowedPresets}&#39;,L_NOTICE)</code></pre>
+
+</li>
+<li><p><code>presets</code> : reference to a hash containing the presets definitions, as declared in the <code>spads.conf</code> file. The hash keys are the preset names, and the values are references to hash associating the settings defined in this preset with references to array containing the corresponding list of allowed values (the first value of the list is always the default value for the setting in the preset). Note: This hash actually also contains the global settings, stored as if they were declared in a preset having an empty name. Usage example:</p>
+
+<pre><code>my $spadsConfFull = getSpadsConfFull();
+my $r_presetDeclarations = $spadsConfFull-&gt;{presets};
+foreach my $presetName (keys %{$r_presetDeclarations}) {
+  next if($presetName eq &#39;&#39;);  # skip global settings
+  slog(&quot;Preset $presetName is declared in SPADS configuration&quot;,L_NOTICE);
+  my $r_presetDefinition = $r_presetDeclarations-&gt;{$presetName};
+  if(exists $r_presetDefinition-&gt;{teamSize}) {
+    my $defaultTeamSizeInPreset = $r_presetDefinition-&gt;{teamSize}[0];
+    slog(&quot;--&gt; this preset has a default teamSize value of $defaultTeamSizeInPreset&quot;,L_NOTICE);
+  }else{
+    slog(&quot;--&gt; this preset doesn&#39;t alter teamSize setting&quot;,L_NOTICE);
+  }
+}</code></pre>
+
+<pre><code class="language-python">spadsConfFull = spads.getSpadsConfFull()
+presetDeclarations = spadsConfFull.presets
+for presetName in presetDeclarations:
+    if not presetName:
+        continue  # skip global settings
+    spads.slog(f&#39;Preset {presetName} is declared in SPADS configuration&#39;,L_NOTICE);
+    presetDefinition = presetDeclarations[presetName]
+    if &quot;teamSize&quot; in presetDefinition:
+        defaultTeamSizeInPreset = presetDefinition[&quot;teamSize&quot;][0]
+        spads.slog(f&#39;--&gt; this preset has a default teamSize value of {defaultTeamSizeInPreset}&#39;,L_NOTICE)
+    else:
+        spads.slog(&quot;--&gt; this preset doesn&#39;t alter teamSize setting&quot;,L_NOTICE)</code></pre>
+
+</li>
+<li><p><code>presetsAttributes</code> : reference to a hash containing the presets attributes. The hash keys are the names of the presets that have attributes, and the values are references to hash associating the attributes names with the corresponding values. Usage example:</p>
+
+<pre><code>my $spadsConfFull = getSpadsConfFull();
+my $r_presetAttributes = $spadsConfFull-&gt;{presetsAttributes};
+foreach my $presetName (keys %{$r_presetAttributes}) {
+  my $r_attributes = $r_presetAttributes-&gt;{$presetName};
+  my $presetAttributes = join(&#39;, &#39;, map {&quot;$_:$r_attributes-&gt;{$_}&quot;} (keys %{$r_attributes}) );
+  slog(&quot;Preset $presetName has following attributes: $presetAttributes&quot;,L_NOTICE);
+}</code></pre>
+
+<pre><code class="language-python">spadsConfFull = spads.getSpadsConfFull()
+presetsAttributes = spadsConfFull.presetsAttributes
+for presetName in presetsAttributes:
+    attributes = presetsAttributes[presetName]
+    presetAttributes = &#39;, &#39;.join(map(lambda x: f&#39;{x}:{attributes[x]}&#39;, attributes))
+    spads.slog(f&#39;Preset {presetName} has following attributes: {presetAttributes}&#39;,L_NOTICE)</code></pre>
+
+</li>
+<li><p><code>hSettings</code> : reference to a hash containing the current values of the <a href="http://planetspads.free.fr/spads/doc/spadsDoc_HostingSettings.html">hosting settings</a>. The hash keys are the names of the hosting settings, and the values are the current corresponding values. Note: these values aren&#39;t necessarily the currently effective values, but rather the target values, that may be pending. This is because hosting settings cannot be changed without closing and re-opening the battle lobby (aka re-hosting). SPADS only does this automatically when the battle lobby is empty, so there can be a delay before the target values are actually applied. The reliable way to identify currently effective hosting setting values is to to check the parameters of the battle lobby currently hosted by SPADS. Usage example:</p>
+
+<pre><code>my $spadsConfFull = getSpadsConfFull();
+my $r_hostingSettings = $spadsConfFull-&gt;{hSettings};
+my $targetMaxPlayers = $r_hostingSettings-&gt;{maxPlayers};
+
+if(getLobbyState() &gt;= LOBBY_STATE_BATTLE_OPENED) {
+  my $lobbyInterface = getLobbyInterface();
+  my $battleId = $lobbyInterface-&gt;getBattle()-&gt;{battleId};
+  my $r_battleData = $lobbyInterface-&gt;getBattles()-&gt;{$battleId};
+  my $effectiveMaxPlayers = $r_battleData-&gt;{maxPlayers};
+  if($targetMaxPlayers == $effectiveMaxPlayers) {
+    slog(&quot;maxPlayers value is $targetMaxPlayers&quot;,L_NOTICE);
+  }else{
+    slog(&quot;Target maxPlayers value is $targetMaxPlayers&quot;,L_NOTICE);
+    slog(&quot;Effective maxPlayers value is $effectiveMaxPlayers&quot;,L_NOTICE);
+    slog(&#39;=&gt; rehost needed to apply target maxPlayers value&#39;,L_NOTICE);
+  }
+}else{
+  slog(&quot;maxPlayers value is $targetMaxPlayers, but battle lobby is closed&quot;,L_NOTICE);
+}</code></pre>
+
+<pre><code class="language-python">spads.import_constants(&#39;main&#39;,&#39;:lobbyState&#39;)
+
+[...]
+
+spadsConfFull = spads.getSpadsConfFull()
+hostingSettings = spadsConfFull.hSettings
+targetMaxPlayers = hostingSettings[&quot;maxPlayers&quot;]
+
+if spads.getLobbyState() &gt;= LOBBY_STATE_BATTLE_OPENED:
+    lobbyInterface = spads.getLobbyInterface()
+    battleId = lobbyInterface.getBattle()[&quot;battleId&quot;]
+    battleData = lobbyInterface.getBattles()[battleId]
+    effectiveMaxPlayers = battleData[&quot;maxPlayers&quot;]
+    if targetMaxPlayers == effectiveMaxPlayers:
+        spads.slog(f&quot;maxPlayers value is {targetMaxPlayers}&quot;,L_NOTICE)
+    else:
+        spads.slog(f&quot;Target maxPlayers value is {targetMaxPlayers}&quot;,L_NOTICE)
+        spads.slog(f&quot;Effective maxPlayers value is {effectiveMaxPlayers}&quot;,L_NOTICE)
+        spads.slog(&quot;=&gt; rehost needed to apply target maxPlayers value&quot;,L_NOTICE)
+else:
+    spads.slog(f&quot;maxPlayers value is {targetMaxPlayers}, but battle lobby is closed&quot;,L_NOTICE)</code></pre>
+
+</li>
+<li><p><code>hValues</code> : reference to a hash containing the allowed values for the <a href="http://planetspads.free.fr/spads/doc/spadsDoc_HostingSettings.html">hosting settings</a>. Data structure is identical to that of the <code>values</code> field, but applied to hosting settings instead of preset settings. Usage example:</p>
+
+<pre><code>my $spadsConfFull = getSpadsConfFull();
+my $allowedMaxPlayers = join(&#39;,&#39;, @{$spadsConfFull-&gt;{hValues}{maxPlayers}});
+slog(&quot;Currently allowed values for maxPlayers hosting setting: $allowedMaxPlayers&quot;,L_NOTICE);</code></pre>
+
+<pre><code class="language-python">spadsConfFull = spads.getSpadsConfFull()
+allowedMaxPlayers = &#39;,&#39;.join(spadsConfFull.hValues[&#39;maxPlayers&#39;])
+spads.slog(f&#39;Currently allowed values for maxPlayers hosting setting: {allowedMaxPlayers}&#39;,L_NOTICE)</code></pre>
+
+</li>
+<li><p><code>hPresets</code> : reference to a hash containing the hosting presets definitions, as declared in the <code>hostingPresets.conf</code> file. The hash keys are the hosting preset names, and the values are references to hash associating the hosting settings defined in this preset with references to array containing the corresponding list of allowed values (the first value of the list is always the default value for the setting in the preset). Usage example:</p>
+
+<pre><code>my $spadsConfFull = getSpadsConfFull();
+my $r_hPresetDeclarations = $spadsConfFull-&gt;{hPresets};
+foreach my $hPresetName (keys %{$r_hPresetDeclarations}) {
+  next if($hPresetName eq &#39;&#39;);  # there is no global hosting settings
+  slog(&quot;Checking hosting preset $hPresetName ...&quot;,L_NOTICE);
+  my $r_hPresetDefinition = $r_hPresetDeclarations-&gt;{$hPresetName};
+  if(exists $r_hPresetDefinition-&gt;{maxPlayers}) {
+    my $allowedMaxPlayers = join(&#39;,&#39;, @{$r_hPresetDefinition-&gt;{maxPlayers}});
+    slog(&quot;--&gt; allowed values for maxPlayers hosting setting: $allowedMaxPlayers&quot;,L_NOTICE);
+  }else{
+    slog(&#39;--&gt; maxPlayers hosting setting is unaltered by this hosting preset&#39;,L_NOTICE);
+  }
+}</code></pre>
+
+<pre><code class="language-python">spadsConfFull = spads.getSpadsConfFull()
+hPresetDeclarations = spadsConfFull.hPresets
+for hPresetName in hPresetDeclarations:
+    if not hPresetName:
+        continue  # there is no global hosting settings
+    spads.slog(f&#39;Checking hosting preset {hPresetName} ...&#39;,L_NOTICE)
+    hPresetDefinition = hPresetDeclarations[hPresetName]
+    if &quot;maxPlayers&quot; in hPresetDefinition:
+        allowedMaxPlayers = &#39;,&#39;.join(hPresetDefinition[&#39;maxPlayers&#39;])
+        spads.slog(f&#39;--&gt; allowed values for maxPlayers hosting setting: {allowedMaxPlayers}&#39;,L_NOTICE)
+    else:
+        spads.slog(f&#39;--&gt; maxPlayers hosting setting is unaltered by this hosting preset&#39;,L_NOTICE)</code></pre>
+
+</li>
+<li><p><code>hPresetsAttributes</code> : reference to a hash containing the hosting presets attributes. The hash keys are the names of the hosting presets that have attributes, and the values are references to hash associating the attributes names with the corresponding values. Refer to the <code>presetAttributes</code> field description for a usage example of a similar field.</p>
+
+</li>
+<li><p><code>bSettings</code> : reference to a hash containing the current values of the <a href="http://planetspads.free.fr/spads/doc/spadsDoc_BattleSettings.html">battle settings</a>. The hash keys are the names of the battle settings, and the values are the current corresponding values. Note 1: battle settings can contain game specific settings (aka &quot;modoptions&quot;) and/or map specific settings (aka &quot;mapoptions&quot;). This happens when the value of such settings has been explicitly set (manually or through a battle preset) instead of relying on the default value provided by the game or map. Note 2: battle settings are case insensitive, they are always stored in lowercase. Usage example:</p>
+
+<pre><code>my $spadsConfFull = getSpadsConfFull();
+my $r_battleSettings = $spadsConfFull-&gt;{bSettings};
+slog(&quot;Current start position type is: $r_battleSettings-&gt;{startpostype}&quot;,L_NOTICE);
+if(exists $r_battleSettings-&gt;{maxspeed}) {
+  slog(&quot;The maxspeed modoption has been explicitly set to $r_battleSettings-&gt;{maxspeed}&quot;,L_NOTICE);
+}else{
+  slog(&#39;The default value defined by the game is used for the maxspeed modoption&#39;,L_NOTICE);
+}</code></pre>
+
+<pre><code class="language-python">spadsConfFull = spads.getSpadsConfFull()
+battleSettings = spadsConfFull.bSettings
+spads.slog(f&#39;Current start position type is: {battleSettings[&quot;startpostype&quot;]}&#39;,L_NOTICE)
+if &#39;maxspeed&#39; in battleSettings:
+    spads.slog(f&#39;The maxspeed modoption has been explicitly set to {battleSettings[&quot;maxspeed&quot;]}&#39;,L_NOTICE)
+else:
+    spads.slog(&#39;The default value defined by the game is used for the maxspeed modoption&#39;,L_NOTICE)</code></pre>
+
+</li>
+<li><p><code>bValues</code> : reference to a hash containing the allowed values for the <a href="http://planetspads.free.fr/spads/doc/spadsDoc_BattleSettings.html">battle settings</a>. Data structure is identical to that of the <code>values</code> field, but applied to battle settings instead of preset settings. Both notes detailed in <code>bSettings</code> field description also apply for this field. Usage example:</p>
+
+<pre><code>my $spadsConfFull = getSpadsConfFull();
+my $r_battleValues = $spadsConfFull-&gt;{bValues};
+my $allowedStartPosTypeValues = join(&#39;,&#39;, @{$r_battleValues-&gt;{startpostype}});
+slog(&quot;Allowed values for StartPosType battle setting: $allowedStartPosTypeValues&quot;,L_NOTICE);
+if(exists $r_battleValues-&gt;{maxspeed}) {
+  my $allowedMaxSpeedValues = join(&#39;,&#39;, @{$r_battleValues-&gt;{maxspeed}});
+  slog(&quot;Allowed values for maxSpeed modoption (defined by battle preset): $allowedMaxSpeedValues&quot;,L_NOTICE);
+}else{
+  slog(&#39;Allowed values for maxSpeed modoption are the default allowed values from the game&#39;,L_NOTICE);
+}</code></pre>
+
+<pre><code class="language-python">spadsConfFull = spads.getSpadsConfFull()
+battleValues = spadsConfFull.bValues
+allowedStartPosTypeValues = &#39;,&#39;.join(battleValues[&#39;startpostype&#39;])
+spads.slog(f&#39;Allowed values for StartPosType battle setting: {allowedStartPosTypeValues}&#39;,L_NOTICE)
+if &#39;maxspeed&#39; in battleValues:
+    allowedMaxSpeedValues = &#39;,&#39;.join(battleValues[&#39;maxspeed&#39;])
+    spads.slog(&#39;Allowed values for maxSpeed modoption (defined by battle preset): &#39;
+               + allowedMaxSpeedValues,L_NOTICE)
+else:
+    spads.slog(&#39;Allowed values for maxSpeed modoption are the default allowed values from the game&#39;,L_NOTICE)</code></pre>
+
+</li>
+<li><p><code>bPresets</code> : reference to a hash containing the battle presets definitions, as declared in the <code>battlePresets.conf</code> file. The hash keys are the battle preset names, and the values are references to hash associating the battle settings defined in this preset with references to array containing the corresponding list of allowed values (the first value of the list is always the default value for the setting in the preset). Both notes detailed in <code>bSettings</code> field description also apply for this field. Usage example:</p>
+
+<pre><code>my $spadsConfFull = getSpadsConfFull();
+my $r_bPresetDeclarations = $spadsConfFull-&gt;{bPresets};
+foreach my $bPresetName (keys %{$r_bPresetDeclarations}) {
+  next if($bPresetName eq &#39;&#39;);  # there is no global battle settings
+
+  slog(&quot;Checking battle preset $bPresetName ...&quot;,L_NOTICE);
+  my $r_bPresetDefinition = $r_bPresetDeclarations-&gt;{$bPresetName};
+
+  if(exists $r_bPresetDefinition-&gt;{startpostype}) {
+    my $allowedStartPosTypeValues = join(&#39;,&#39;, @{$r_bPresetDefinition-&gt;{startpostype}});
+    slog(&quot;--&gt; allowed values for StartPosType battle setting: $allowedStartPosTypeValues&quot;,L_NOTICE);
+  }else{
+    slog(&#39;--&gt; StartPosType battle setting is unaltered by this battle preset&#39;,L_NOTICE);
+  }
+
+  if(exists $r_bPresetDefinition-&gt;{maxspeed}) {
+    my $allowedMaxSpeedValues = join(&#39;,&#39;, @{$r_bPresetDefinition-&gt;{maxspeed}});
+    slog(&quot;--&gt; allowed values for MaxSpeed modoption: $allowedMaxSpeedValues&quot;,L_NOTICE);
+  }else{
+    slog(&#39;--&gt; MaxSpeed modoption is unaltered by this battle preset&#39;,L_NOTICE);
+  }
+}</code></pre>
+
+<pre><code class="language-python">spadsConfFull = spads.getSpadsConfFull()
+bPresetDeclarations = spadsConfFull.bPresets
+for bPresetName in bPresetDeclarations:
+    if not bPresetName:
+        continue  # there is no global battle settings
+
+    spads.slog(f&#39;Checking battle preset {bPresetName} ...&#39;,L_NOTICE)
+    bPresetDefinition = bPresetDeclarations[bPresetName]
+
+    if &#39;startpostype&#39; in bPresetDefinition:
+        allowedStartPosTypeValues = &#39;,&#39;.join(bPresetDefinition[&#39;startpostype&#39;])
+        spads.slog(f&#39;--&gt; allowed values for StartPosType battle setting: {allowedStartPosTypeValues}&#39;,L_NOTICE)
+    else:
+        spads.slog(f&#39;--&gt; StartPosType battle setting is unaltered by this battle preset&#39;,L_NOTICE)
+
+    if &#39;maxspeed&#39; in bPresetDefinition:
+        allowedMaxSpeedValues = &#39;,&#39;.join(bPresetDefinition[&#39;maxspeed&#39;])
+        spads.slog(f&#39;--&gt; allowed values for MaxSpeed modoption: {allowedMaxSpeedValues}&#39;,L_NOTICE)
+    else:
+        spads.slog(f&#39;--&gt; MaxSpeed modoption is unaltered by this battle preset&#39;,L_NOTICE)</code></pre>
+
+</li>
+<li><p><code>bPresetsAttributes</code> : reference to a hash containing the battle presets attributes. The hash keys are the names of the battle presets that have attributes, and the values are references to hash associating the attributes names with the corresponding values. Refer to the <code>presetAttributes</code> field description for a usage example of a similar field.</p>
+
+</li>
+<li><p><code>help</code> : reference to a hash containing help data for all core SPADS commands. The hash keys are the command names (in lower case), and the values are references to array whose first element is the main command usage info formatted as <code>!commandName paramNames... - generic command description</code>, and remaining elements are optional usage examples formatted as <code>&quot;!commandName specificParamValues...&quot; specific behavior description</code>.</p>
+
+</li>
+<li><p><code>pluginsConf</code> : reference to a hash containing the full configuration of all the configurable plugins currently loaded. The hash keys are the plugin names, and the values are references to hash containing following entries: <code>conf</code>, <code>values</code>, <code>presets</code>, <code>help</code>. These entries work exactly the same way as those of the top level, except they hold the plugin configuration instead of core SPADS configuration. Note: the <code>conf</code> entry contains the same data as returned by the <a href="#getPluginConf">&quot;getPluginConf&quot;</a> plugin API function.</p>
+
+</li>
+<li><p><code>maps</code> : reference to a hash containing the names of the allowed local maps (i.e. maps with archive file present in one of the engine data directories, filtered according to <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#set:mapList">current selected map list</a>). The keys are the map numbers (as returned by the unitsync library) and the values are the corresponding map names. Note: map numbers aren&#39;t necessarily contiguous, as some of them can be filtered out by current map list.</p>
+
+</li>
+<li><p><code>ghostMaps</code> : reference to a hash containing the names of the allowed &quot;ghost&quot; maps (i.e. maps with known hash but not stored locally on the server, filtered according to <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#set:mapList">current selected map list</a>). The keys are the map names and the values are the corresponding map hashes.</p>
+
+</li>
+</ul>
 
 </dd>
 <dt id="getSpringInterface()"><a id="getSpringInterface"></a><code>getSpringInterface()</code></dt>
@@ -1437,13 +1719,104 @@ def getParams(pluginName):
 <dt id="getSpringPid()"><a id="getSpringPid"></a><code>getSpringPid()</code></dt>
 <dd>
 
+<p>This accessor returns the process identifier (PID) associated to the currently running engine process, or <code>0</code> if the game server is not running.</p>
+
 </dd>
 <dt id="getSpringServerType()"><a id="getSpringServerType"></a><code>getSpringServerType()</code></dt>
 <dd>
 
+<p>This accessor returns the type of engine (string) used by SPADS according to current configuration: either <code>dedicated</code> or <code>headless</code>. <code>dedicated</code> is the lightest type of game server engine, which basically just forwards network packets (i.e. graphics and game simulation are not computed). The <code>headless</code> engine type computes game simulation in addition to forwarding network packets (i.e. only graphics are stripped off). Note: <code>headless</code> requires much more CPU/memory and doesn&#39;t support &quot;ghost maps&quot;, but it allows running AI bots and LUA scripts on server side.</p>
+
 </dd>
 <dt id="getTimestamps()"><a id="getTimestamps"></a><code>getTimestamps()</code></dt>
 <dd>
+
+<p>This accessor returns a reference to a hash containing all the timestamps used by SPADS for its internal processing and automated/scheduled tasks. The keys are the timestamp names, and the values are the corresponding unix timestamps (i.e. number of non-leap seconds since epoch). Here are the timestamps included in the hash:</p>
+
+<ul>
+
+<li><p><code>advert</code> : latest broadcast of the advert message in the battle lobby (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#set:advertMsg">advertMsg</a> setting). Initial value: SPADS startup timestamp</p>
+
+</li>
+<li><p><code>archivesCheck</code> : latest check of engine archive files for automatic reloading (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#global:autoReloadArchivesMinDelay">autoReloadArchivesMinDelay</a> setting). Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>archivesLoad</code> : latest triggering of the archives reloading process. Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>archivesLoadFull</code> : latest triggering of the archives reloading process in &quot;full&quot; mode (i.e. not in &quot;game only&quot; mode). Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>autoBalance</code> : latest automatic team balancing operation (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#set:autoBalance">autoBalance</a> setting). Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>autoForcePossible</code> : time when current pending game was detected as being eligible for forced start. This field is reset to <code>0</code> every time the game server is launched. As soon as SPADS detects that the game could be force started (i.e. all game participants joined game and are ready), this field is set to current timestamp. If the game cannot be force started (i.e. AI bots are present or a user with undefined battle status was in lobby when game started), this field is set to <code>-1</code>. When the game is force started, this field is set to <code>-2</code>. Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>autoHostStart</code> : SPADS startup timestamp</p>
+
+</li>
+<li><p><code>autoRestartCheck</code> : latest time a check to determine whether SPADS must be automatically restarted to apply updates was performed (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#global:autoRestartForUpdate">autoRestartForUpdate</a> setting). Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>autoRestore</code> : latest time a change occurred in SPADS configuration or a player left the battle lobby while current configuration is not the default one. This field is reset to <code>0</code> when default preset is applied. This is used to determine when default preset must be restored while battle lobby is empty (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#global:restoreDefaultPresetDelay">restoreDefaultPresetDelay</a>). Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>autoStop</code> : time at which game server should be automatically stopped according to the <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#set:autoStop">autoStop</a> setting rules. This field is reset to <code>0</code> every time the game server is started, and set to <code>-1</code> when it is stopped. Initial value: <code>-1</code></p>
+
+</li>
+<li><p><code>autoUpdate</code> : latest triggering of check for SPADS auto-updates (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#global:autoUpdateRelease">autoUpdateRelease</a> and <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#global:autoUpdateDelay">autoUpdateDelay</a> settings). Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>balance</code> : latest time lobby commands have been sent to balance teams automatically, either through automatic balance management (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#set:autoBalance">autoBalance</a> setting) or triggered manually (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#command:balance">balance</a> command). Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>battleChange</code> : latest battle configuration change time (eg. player joined, player switched from spectator to player, SPADS configuration changed, battle lobby locked...). Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>connectAttempt</code> : latest time a connection to lobby server was attempted. This field is reset to <code>0</code> when following lobby redirection. Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>dataDump</code> : latest time SPADS dumped its internal dynamic data (i.e. user preferences, user data, map hashes) to disk. Initial value: SPADS startup timestamp</p>
+
+</li>
+<li><p><code>fixColors</code> : latest time lobby commands have been sent to fix team colors automatically, either through automatic battle management (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#set:autoFixColors">autoFixColors</a> setting) or triggered manually (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#command:fixColors">fixColors</a> command). Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>floodPurge</code> : latest time anti-flood counters have been pruned (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#global:msgFloodAutoKick">msgFloodAutoKick</a>, <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#global:statusFloodAutoKick">statusFloodAutoKick</a> and <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#global:kickFloodAutoBan">kickFloodAutoBan</a>). Initial value: SPADS startup timestamp</p>
+
+</li>
+<li><p><code>gameOver</code> : time at which latest game has been considered as over. This field is reset to <code>0</code> every time the game server is started. Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>lastGameEnd</code> : latest time the game server has been stopped. Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>lastGameStart</code> : latest time the game server has been started. Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>lastGameStartPlaying</code> : latest time a game started. This field is reset to <code>0</code> every time the game server is launched. Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>mapLearned</code> : latest time a map hash has been automatically learned (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#global:autoLearnMaps">autoLearnMaps</a> setting). This fiels is reset to <code>0</code> every time a new map list is applied. Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>ping</code> : latest time a <code>PING</code> command has been sent to lobby server. Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>prefCachePurge</code> : latest time the user preferences cache has been purged. Initial value: SPADS startup timestamp</p>
+
+</li>
+<li><p><code>promote</code> : latest time the <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#command:promote">promote</a> command was executed successfully. Initial value: <code>0</code></p>
+
+</li>
+<li><p><code>rotationEmpty</code> : latest time an event occurred that should postpone the next automatic rotation while battle lobby is empty (see <a href="http://planetspads.free.fr/spads/doc/spadsDoc_All.html#set:rotationEmpty">rotationEmpty</a> setting). Such events are: SPADS opening the battle lobby, a player leaving the battle lobby, SPADS restoring its default preset automatically, and SPADS actually performing the automatic rotation while empty. Initial value: SPADS startup timestamp</p>
+
+</li>
+<li><p><code>usLockRequestForGameStart</code> : if a request for the unitsync archives lock is pending then this field holds the time at which the request was performed, else it is <code>0</code>. Initial value: <code>0</code></p>
+
+</li>
+</ul>
 
 </dd>
 <dt id="getUserPref($userName,$prefName)"><a id="getUserPref"></a><a id="getUserPref-userName-prefName"></a><code>getUserPref($userName,$prefName)</code></dt>
@@ -2202,7 +2575,7 @@ def postLoadArchivesFunc(nbArchivesLoaded):
 
 <p><code>\&amp;processFunction</code> is a reference to a function containing the code to be executed in the forked process (no parameter is passed to this function). This function can call <code>exit</code> to end the forked process with a specific exit code. If it returns without calling exit, then the exit code <code>0</code> will be used.</p>
 
-<p><code>\&amp;endProcessCallback</code> is a reference to a function containing the code to be executed in main SPADS process, once the forked process exited. Following parameters are passed to this function: <code>$exitCode</code> (exit code of the forked process), <code>$signalNb</code> (signal number responsible for forked process termination if any), <code>$hasCoreDump</code> (boolean flag indicating if a core dump occured in the forked process), <code>$pid</code> (PID of the forked process that just exited).</p>
+<p><code>\&amp;endProcessCallback</code> is a reference to a function containing the code to be executed in main SPADS process, once the forked process exited. Following parameters are passed to this function: <code>$exitCode</code> (exit code of the forked process), <code>$signalNb</code> (signal number responsible for forked process termination if any), <code>$hasCoreDump</code> (boolean flag indicating if a core dump occurred in the forked process), <code>$pid</code> (PID of the forked process that just exited).</p>
 
 <p><code>$preventQueuing</code> is an optional boolean parameter (default value: <code>1</code>) indicating if the fork request must not be queued (i.e., the fork request will fail instead of being queued if too many forked processes are already running)</p>
 
@@ -2404,85 +2777,68 @@ def myFunction():
 
 <p>Following constants are directly accessible from Perl plugin modules (accessible via <code>perl.eval(&#39;$::SpadsPluginApi::...&#39;)</code> from Python plugin modules):</p>
 
-<dl>
+<ul>
 
-<dt id="$spadsVersion"><a id="spadsVersion"></a><code>$spadsVersion</code></dt>
-<dd>
+<li><p><code>$spadsVersion</code> : SPADS version</p>
 
-</dd>
-<dt id="$spadsDir"><a id="spadsDir"></a><code>$spadsDir</code></dt>
-<dd>
+</li>
+<li><p><code>$spadsDir</code> : SPADS main directory (aka SPADS installation directory)</p>
 
-</dd>
-</dl>
+</li>
+</ul>
 
 <h2 id="Variables">Variables</h2>
 
 <p>Following variables are directly accessible from Perl plugin modules (accessible via <code>perl.eval(&#39;...&#39;)</code> from Python plugin modules), but it is strongly recommended to use the accessors from the API instead:</p>
 
-<dl>
+<ul>
 
-<dt id="$::autohost"><a id="autohost"></a><code>$::autohost</code></dt>
-<dd>
+<li><p><code>$::autohost</code> (see <a href="#getSpringInterface">&quot;getSpringInterface&quot;</a>)</p>
 
-</dd>
-<dt id="%::conf"><a id="conf"></a><code>%::conf</code></dt>
-<dd>
+</li>
+<li><p><code>$::bosses</code> (see <a href="#getBosses">&quot;getBosses&quot;</a>)</p>
 
-</dd>
-<dt id="%::confMacros"><a id="confMacros"></a><code>%::confMacros</code></dt>
-<dd>
+</li>
+<li><p><code>%::conf</code> (see <a href="#getSpadsConf">&quot;getSpadsConf&quot;</a>)</p>
 
-</dd>
-<dt id="%::currentVote"><a id="currentVote"></a><code>%::currentVote</code></dt>
-<dd>
+</li>
+<li><p><code>%::confMacros</code> (see <a href="#getConfMacros">&quot;getConfMacros&quot;</a>)</p>
 
-</dd>
-<dt id="$::lobby"><a id="lobby"></a><code>$::lobby</code></dt>
-<dd>
+</li>
+<li><p><code>%::currentVote</code> (see <a href="#getCurrentVote">&quot;getCurrentVote&quot;</a>)</p>
 
-</dd>
-<dt id="$::lobbyState"><a id="lobbyState"></a><code>$::lobbyState</code></dt>
-<dd>
+</li>
+<li><p><code>$::lobby</code> (see <a href="#getLobbyInterface">&quot;getLobbyInterface&quot;</a>)</p>
 
-</dd>
-<dt id="$::p_runningBattle"><a id="p_runningBattle"></a><code>$::p_runningBattle</code></dt>
-<dd>
+</li>
+<li><p><code>$::lobbyState</code> (see <a href="#getLobbyState">&quot;getLobbyState&quot;</a>)</p>
 
-</dd>
-<dt id="%::plugins"><a id="plugins"></a><code>%::plugins</code></dt>
-<dd>
+</li>
+<li><p><code>$::p_runningBattle</code> (see <a href="#getRunningBattle">&quot;getRunningBattle&quot;</a>)</p>
 
-</dd>
-<dt id="@::pluginsOrder"><a id="pluginsOrder"></a><code>@::pluginsOrder</code></dt>
-<dd>
+</li>
+<li><p><code>%::plugins</code> (see <a href="#getPlugin">&quot;getPlugin&quot;</a>)</p>
 
-</dd>
-<dt id="$::spads"><a id="spads"></a><code>$::spads</code></dt>
-<dd>
+</li>
+<li><p><code>@::pluginsOrder</code> (see <a href="#getPluginList">&quot;getPluginList&quot;</a>)</p>
 
-</dd>
-<dt id="%::spadsCmdHandlers"><a id="spadsCmdHandlers"></a><code>%::spadsCmdHandlers</code></dt>
-<dd>
+</li>
+<li><p><code>$::spads</code> (see <a href="#getSpadsConfFull">&quot;getSpadsConfFull&quot;</a>)</p>
 
-</dd>
-<dt id="$::springPid"><a id="springPid"></a><code>$::springPid</code></dt>
-<dd>
+</li>
+<li><p><code>%::spadsCmdHandlers</code> (see <a href="#addSpadsCommandHandler">&quot;addSpadsCommandHandler&quot;</a> and <a href="#removeSpadsCommandHandler">&quot;removeSpadsCommandHandler&quot;</a>)</p>
 
-</dd>
-<dt id="$::springServerType"><a id="springServerType"></a><code>$::springServerType</code></dt>
-<dd>
+</li>
+<li><p><code>$::springPid</code> (see <a href="#getSpringPid">&quot;getSpringPid&quot;</a>)</p>
 
-</dd>
-<dt id="%::timestamps"><a id="timestamps"></a><code>%::timestamps</code></dt>
-<dd>
+</li>
+<li><p><code>$::springServerType</code> (see <a href="#getSpringServerType">&quot;getSpringServerType&quot;</a>)</p>
 
-</dd>
-<dt id="%::bosses"><a id="bosses"></a><code>%::bosses</code></dt>
-<dd>
+</li>
+<li><p><code>%::timestamps</code> (see <a href="#getTimestamps">&quot;getTimestamps&quot;</a>)</p>
 
-</dd>
-</dl>
+</li>
+</ul>
 
 <h1 id="SEE-ALSO"><a id="SEE"></a>SEE ALSO</h1>
 
